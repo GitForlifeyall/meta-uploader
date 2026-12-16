@@ -70,11 +70,14 @@ test("script-updater downloads newer verified script from GitHub manifest and re
   }
 });
 
-test("chrome-launcher creates isolated profile dir and finds free port", async () => {
+test("chrome-launcher creates isolated profile dir with notifications & popups blocked and finds free port", async () => {
   const work = mkdtempSync(join(tmpdir(), "meta-prof-test-"));
   try {
     const dir = createFreshProfileDir(work);
     assert.ok(existsSync(dir));
+    const prefs = JSON.parse(readFileSync(join(dir, "Default", "Preferences"), "utf8"));
+    assert.equal(prefs.profile.default_content_setting_values.notifications, 2);
+    assert.equal(prefs.profile.default_content_setting_values.popups, 2);
     const port = await getFreePort(0);
     assert.ok(Number.isInteger(port) && port > 0);
   } finally {

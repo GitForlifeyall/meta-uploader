@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { join } from "node:path";
 
@@ -17,11 +17,33 @@ export function findChromeExecutable() {
   throw new Error("Google Chrome not found. Install Chrome or set META_CHROME_PATH.");
 }
 
+export function applyProfileBlockSettings(profileDir) {
+  const defaultDir = join(profileDir, "Default");
+  mkdirSync(defaultDir, { recursive: true });
+  const prefsPath = join(defaultDir, "Preferences");
+  let prefs = {};
+  try {
+    if (existsSync(prefsPath)) prefs = JSON.parse(readFileSync(prefsPath, "utf8"));
+  } catch {}
+  prefs.credentials_enable_service = false;
+  prefs.profile = {
+    ...(prefs.profile || {}),
+    password_manager_enabled: false,
+    default_content_setting_values: {
+      ...(prefs.profile?.default_content_setting_values || {}),
+      notifications: 2,
+      popups: 2,
+    },
+  };
+  writeFileSync(prefsPath, JSON.stringify(prefs));
+}
+
 export function createFreshProfileDir(baseRoot) {
   const root = baseRoot || join(process.env.LOCALAPPDATA || process.cwd(), "MetaUploader", "profiles");
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const dir = join(root, `profile_${stamp}`);
   mkdirSync(dir, { recursive: true });
+  applyProfileBlockSettings(dir);
   return dir;
 }
 
@@ -78,6 +100,7 @@ export async function launchFreshChromeAndWaitLogin(chromium, opts = {}) {
       `--remote-debugging-port=${port}`,
       "--no-first-run",
       "--no-default-browser-check",
+      "--disable-notifications",
       "--start-maximized",
       "https://www.facebook.com/",
     ],
