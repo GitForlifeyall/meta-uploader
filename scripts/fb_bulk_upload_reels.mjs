@@ -818,9 +818,12 @@ export async function runMetaUploader(overrides = {}, hooks = {}) {
     }
 
     const expectedBasenames = !cfg.skipUpload ? files.map((f) => basename(f)) : [];
-    const { deleted: deletedCount, acceptedNames, rejected } = await deleteFailedPosts(page, expectedBasenames);
+    const preClean = await deleteFailedPosts(page, expectedBasenames);
+    let deletedCount = preClean.deleted;
+    const acceptedNames = preClean.acceptedNames;
+    const rejected = [...preClean.rejected];
     const remainingCount = await page.locator('label[role="combobox"]').count();
-    log(`Cleanup done: deleted=${deletedCount}, remaining=${remainingCount}`);
+    log(`Pre-schedule cleanup: deleted=${deletedCount}, remaining=${remainingCount}`);
 
     // Schedule remaining uploaded posts using cfg.postsPerDay & cfg.dailyTimes starting tomorrow
     const startBase = new Date();
@@ -845,6 +848,20 @@ export async function runMetaUploader(overrides = {}, hooks = {}) {
           await closeAnyOpenPopover(page);
 
           const combo = page.locator('label[role="combobox"]').nth(i);
+          const rowFailed = await combo.evaluate((el) => {
+            if (el.getAttribute("aria-disabled") === "true" || el.hasAttribute("disabled")) return "combobox disabled / still failing";
+            let row = el;
+            while (row.parentElement && row.parentElement.querySelectorAll('label[role="combobox"]').length === 1) {
+              row = row.parentElement;
+            }
+            const txt = (row?.innerText || "").replace(/\s+/g, " ");
+            return /Unable to upload|couldn't be uploaded|upload failed/i.test(txt) ? txt.slice(0, 120) : "";
+          }).catch(() => "");
+          if (rowFailed) {
+            log(`Row ${i + 1} (${vidName}) failed upload during scheduling (${rowFailed}); skipping for post-schedule cleanup.`);
+            break;
+          }
+
           const curLabel = (await combo.innerText().catch(() => "")).trim();
           if (/^Scheduled\b/i.test(curLabel) && !cfg.forceReschedule) {
             log(`Already scheduled [${i + 1}/${remainingCount}]: ${curLabel}`);
@@ -901,11 +918,23 @@ export async function runMetaUploader(overrides = {}, hooks = {}) {
       }
     }
 
+    // Post-schedule cleanup: delete any posts that became unable to upload during/after scheduling
+    const postClean = await deleteFailedPosts(page, []);
+    if (postClean.deleted > 0 || postClean.rejected.length > 0) {
+      deletedCount += postClean.deleted;
+      const postRejectedNames = new Set(postClean.rejected.map((r) => r.name));
+      for (let idx = acceptedRecords.length - 1; idx >= 0; idx--) {
+        if (postRejectedNames.has(acceptedRecords[idx].name)) acceptedRecords.splice(idx, 1);
+      }
+      rejected.push(...postClean.rejected);
+      log(`Post-schedule cleanup: deleted=${postClean.deleted} newly failed post(s).`);
+    }
+
     const finalCombos = await page.evaluate(() =>
       [...document.querySelectorAll('label[role="combobox"]')].map((e) => (e.innerText || "").replace(/\s+/g, " ").trim())
     );
     const scheduledOk = finalCombos.filter((t) => /^Scheduled\b/i.test(t)).length;
-    log(`SCHEDULING_SUMMARY: scheduled=${scheduledOk}/${remainingCount}, deleted=${deletedCount}`);
+    log(`SCHEDULING_SUMMARY: scheduled=${scheduledOk}/${finalCombos.length}, deleted=${deletedCount}`);
 
     if ((scheduledOk > 0 || rejected.length > 0) && lastScheduledDateIso) {
       const allResults = [...acceptedRecords, ...rejected];
