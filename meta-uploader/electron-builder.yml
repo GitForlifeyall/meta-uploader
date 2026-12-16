@@ -1,0 +1,30 @@
+appId: com.rudra.metauploader
+productName: Meta Uploader
+artifactName: ${productName}-${version}-${arch}.${ext}
+directories:
+  output: dist
+files:
+  - "src/**/*"
+  - "package.json"
+  - "!tests/**/*"
+extraResources:
+  - from: "../scripts/fb_bulk_upload_reels.mjs"
+    to: "scripts/fb_bulk_upload_reels.mjs"
+  - from: "scripts-manifest.json"
+    to: "scripts-manifest.json"
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  signAndEditExecutable: false
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Meta Uploader
+publish:
+  provider: github
+  owner: GitForlifeyall
+  repo: meta-uploader

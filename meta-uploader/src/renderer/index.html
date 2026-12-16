@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <title>Meta Uploader</title>
+  <style>
+    :root { color-scheme: dark; --bg: #0f1419; --card: #182028; --border: #2a3542; --accent: #1d9bf0; --text: #e7e9ea; --muted: #8b98a5; --ok: #00ba7c; --err: #f4212e; }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; padding: 18px; background: var(--bg); color: var(--text); font-size: 13px; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    h1 { margin: 0; font-size: 18px; font-weight: 600; }
+    .badges { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
+    .pill { padding: 4px 8px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .full { grid-column: 1 / -1; }
+    label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.4px; }
+    .row { display: flex; gap: 6px; }
+    input, textarea { width: 100%; background: #0d1217; border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px; color: var(--text); font-size: 13px; }
+    input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+    button { background: #26323f; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 12px; cursor: pointer; font-weight: 600; font-size: 12px; white-space: nowrap; }
+    button:hover:not(:disabled) { background: #303f4f; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-size: 13px; padding: 9px 18px; }
+    button.danger { background: var(--err); border-color: var(--err); color: #fff; }
+    button.ok { background: var(--ok); border-color: var(--ok); color: #000; }
+    .actions { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+    .check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text); cursor: pointer; }
+    .check input { width: auto; }
+    #logBox { background: #090c10; border: 1px solid var(--border); border-radius: 8px; padding: 10px; height: 220px; overflow-y: auto; font-family: Consolas, monospace; font-size: 12px; line-height: 1.45; white-space: pre-wrap; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>Meta Uploader</h1>
+      <div style="font-size:12px;color:var(--muted)">Fresh Chrome profile → Login → Page setup (DP & Bio) → Bulk schedule</div>
+    </div>
+    <div class="badges">
+      <span id="scriptBadge" class="pill">Script: checking...</span>
+      <span id="appBadge" class="pill">App: checking...</span>
+      <button id="checkUpdateBtn" type="button">Check Updates</button>
+      <button id="installUpdateBtn" type="button" class="ok hidden">Restart & Update</button>
+    </div>
+  </div>
+
+  <form id="form" class="card">
+    <div class="grid">
+      <div class="full">
+        <label>Videos Folder *</label>
+        <div class="row">
+          <input id="videosDir" type="text" placeholder="Select folder containing .mp4 videos" required />
+          <button id="pickVideosBtn" type="button">Browse</button>
+        </div>
+      </div>
+
+      <div class="full">
+        <label class="check" style="margin-bottom:4px;">
+          <input id="setupProfile" type="checkbox" checked />
+          Navigate to Facebook Page &amp; update DP / Bio before uploading
+        </label>
+      </div>
+
+      <div class="full">
+        <label>Profile Photo / DP (Optional)</label>
+        <div class="row">
+          <input id="profilePhoto" type="text" placeholder="Optional .png / .jpg image" />
+          <button id="pickPhotoBtn" type="button">Browse</button>
+        </div>
+      </div>
+
+      <div class="full">
+        <label>Bio Text (Optional)</label>
+        <textarea id="bio" rows="2" placeholder="Leave blank to skip bio update"></textarea>
+      </div>
+
+      <div>
+        <label>Posts Per Day *</label>
+        <input id="postsPerDay" type="number" min="1" max="24" value="3" required />
+      </div>
+
+      <div>
+        <label>Daily Time Slots (24h comma-separated)</label>
+        <input id="dailyTimes" type="text" value="10:00, 15:00, 20:00" />
+      </div>
+
+      <div>
+        <label>Default Caption / Description</label>
+        <input id="description" type="text" />
+      </div>
+
+      <div>
+        <label>Captions CSV (Optional)</label>
+        <div class="row">
+          <input id="csvPath" type="text" placeholder="Optional CSV with Text/Description column" />
+          <button id="pickCsvBtn" type="button">Browse</button>
+        </div>
+      </div>
+
+      <div class="full">
+        <label>GitHub Script Manifest URL (Option A Auto-Update)</label>
+        <input id="manifestUrl" type="text" />
+      </div>
+    </div>
+
+    <div class="actions">
+      <label class="check"><input id="autoSave" type="checkbox" /> Auto-click final "Save" after scheduling</label>
+      <div class="row">
+        <button id="stopBtn" type="button" class="danger" disabled>Stop</button>
+        <button id="startBtn" type="submit" class="primary">Launch Chrome & Start</button>
+      </div>
+    </div>
+  </form>
+
+  <div class="card">
+    <label>Live Status & Logs</label>
+    <div id="logBox">Ready.</div>
+  </div>
+
+  <script src="./renderer.js"></script>
+</body>
+</html>

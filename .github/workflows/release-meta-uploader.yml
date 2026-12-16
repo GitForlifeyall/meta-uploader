@@ -1,0 +1,43 @@
+name: Build & Release Meta Uploader
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-release-windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "meta-uploader/package-lock.json"
+
+      - name: Install dependencies
+        working-directory: meta-uploader
+        run: npm ci
+
+      - name: Run unit tests
+        working-directory: meta-uploader
+        run: npm test
+
+      - name: Build and publish Windows installer
+        working-directory: meta-uploader
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx electron-builder --win nsis --publish onTagOrDraft
