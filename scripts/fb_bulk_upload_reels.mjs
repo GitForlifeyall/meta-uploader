@@ -832,14 +832,53 @@ export async function runMetaUploader(overrides = {}, hooks = {}) {
 
     let lastScheduledDateIso = "";
     const acceptedRecords = [];
-    for (let i = 0; i < remainingCount; i++) {
+    let i = 0;
+    let slotIdx = 0;
+    while (true) {
       checkAborted(signal);
-      const dayOffset = Math.floor(i / cfg.postsPerDay);
-      const timeStr = cfg.dailyTimes[i % cfg.postsPerDay];
+      const curCount = await page.locator('label[role="combobox"]').count();
+      if (i >= curCount) break;
+
+      const rowStatus = await page.locator('label[role="combobox"]').nth(i).evaluate((el) => {
+        let row = el;
+        while (row.parentElement && row.parentElement.querySelectorAll('label[role="combobox"]').length === 1) {
+          row = row.parentElement;
+        }
+        const txt = (row?.innerText || "").replace(/\s+/g, " ");
+        const mp4Match = txt.match(/\b[\w.-]+\.mp4\b/i);
+        const disabled = el.getAttribute("aria-disabled") === "true" || el.hasAttribute("disabled");
+        const unable = /Unable to upload|couldn't be uploaded|upload failed/i.test(txt);
+        return {
+          failed: disabled || unable,
+          reason: unable ? (txt.match(/(Unable to upload[^.]*|upload failed[^.]*)/i)?.[0] || "Unable to upload") : (disabled ? "Combobox disabled / not uploaded" : ""),
+          name: mp4Match ? mp4Match[0] : "",
+        };
+      }).catch(() => ({ failed: false, reason: "", name: "" }));
+
+      const vidName = rowStatus.name || acceptedNames[i] || `row_${slotIdx + 1}`;
+      if (rowStatus.failed) {
+        log(`Row ${i + 1} (${vidName}) not uploaded (${rowStatus.reason}); deleting before moving to next post...`);
+        await closeAnyOpenPopover(page);
+        const delBtn = page.locator('[aria-label="Delete video"]').nth(i);
+        await delBtn.evaluate((e) => e.scrollIntoView({ block: "center" })).catch(() => {});
+        await page.waitForTimeout(200);
+        await delBtn.click({ force: true });
+        await page.waitForTimeout(450);
+        const confirmBtn = page.getByRole("button", { name: /^(Delete|Remove|Confirm|Yes)$/i }).last();
+        if (await confirmBtn.isVisible({ timeout: 1200 }).catch(() => false)) {
+          await confirmBtn.click();
+          await page.waitForTimeout(450);
+        }
+        deletedCount++;
+        rejected.push({ name: vidName, status: "rejected", reason: rowStatus.reason });
+        continue;
+      }
+
+      const dayOffset = Math.floor(slotIdx / cfg.postsPerDay);
+      const timeStr = cfg.dailyTimes[slotIdx % cfg.postsPerDay];
       const targetDate = new Date(startBase);
       targetDate.setDate(startBase.getDate() + dayOffset);
       const iso = `${targetDate.getFullYear()}-${String(targetDate.getMonth() + 1).padStart(2, "0")}-${String(targetDate.getDate()).padStart(2, "0")}`;
-      const vidName = acceptedNames[i] || `row_${i + 1}`;
 
       // Retry up to 3 times per row without ever pressing Escape (Escape opens 'Leave without saving')
       let rowDone = false;
@@ -848,23 +887,9 @@ export async function runMetaUploader(overrides = {}, hooks = {}) {
           await closeAnyOpenPopover(page);
 
           const combo = page.locator('label[role="combobox"]').nth(i);
-          const rowFailed = await combo.evaluate((el) => {
-            if (el.getAttribute("aria-disabled") === "true" || el.hasAttribute("disabled")) return "combobox disabled / still failing";
-            let row = el;
-            while (row.parentElement && row.parentElement.querySelectorAll('label[role="combobox"]').length === 1) {
-              row = row.parentElement;
-            }
-            const txt = (row?.innerText || "").replace(/\s+/g, " ");
-            return /Unable to upload|couldn't be uploaded|upload failed/i.test(txt) ? txt.slice(0, 120) : "";
-          }).catch(() => "");
-          if (rowFailed) {
-            log(`Row ${i + 1} (${vidName}) failed upload during scheduling (${rowFailed}); skipping for post-schedule cleanup.`);
-            break;
-          }
-
           const curLabel = (await combo.innerText().catch(() => "")).trim();
           if (/^Scheduled\b/i.test(curLabel) && !cfg.forceReschedule) {
-            log(`Already scheduled [${i + 1}/${remainingCount}]: ${curLabel}`);
+            log(`Already scheduled [${i + 1}/${curCount}]: ${curLabel}`);
             if (!lastScheduledDateIso || iso > lastScheduledDateIso) lastScheduledDateIso = iso;
             acceptedRecords.push({ name: vidName, status: "accepted", scheduledSlot: `${iso} ${timeStr}` });
             rowDone = true;
@@ -908,7 +933,7 @@ export async function runMetaUploader(overrides = {}, hooks = {}) {
           }
           if (!lastScheduledDateIso || iso > lastScheduledDateIso) lastScheduledDateIso = iso;
           acceptedRecords.push({ name: vidName, status: "accepted", scheduledSlot: `${iso} ${timeStr}` });
-          log(`Scheduled [${i + 1}/${remainingCount}] (${vidName}): ${afterLabel}`);
+          log(`Scheduled [${i + 1}/${curCount}] (${vidName}): ${afterLabel}`);
           rowDone = true;
         } catch (rowErr) {
           log(`Row ${i + 1} attempt ${attempt} error: ${rowErr.message}`);
@@ -916,6 +941,8 @@ export async function runMetaUploader(overrides = {}, hooks = {}) {
           await page.waitForTimeout(300);
         }
       }
+      i++;
+      slotIdx++;
     }
 
     // Post-schedule cleanup: delete any posts that became unable to upload during/after scheduling
