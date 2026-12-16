@@ -208,7 +208,7 @@ function pickNextProfilePhoto(cfg, log) {
 async function maybeSwitchIntoPage(page, log) {
   const switchBtn = page.getByRole("button", { name: /^Switch(?:\s+now|\s+into\s+page)?$/i }).first();
   if (await switchBtn.isVisible({ timeout: 2500 }).catch(() => false)) {
-    log("Switching Chrome profile into target Facebook Page...");
+    log("Switching from official profile into Facebook Page...");
     await switchBtn.click();
     await page.waitForTimeout(2000);
     const confirmSwitch = page.locator('[role="dialog"]').getByRole("button", { name: /^Switch$/i }).last();
@@ -216,7 +216,37 @@ async function maybeSwitchIntoPage(page, log) {
       await confirmSwitch.click();
       await page.waitForTimeout(3500);
     }
+    return true;
   }
+  return false;
+}
+
+async function switchToPageOnFirstLogin(page, log) {
+  try {
+    log("Checking if account needs to switch from official profile to Page...");
+    await page.goto("https://www.facebook.com/pages/?category=your_pages", { waitUntil: "domcontentloaded", timeout: 30_000 });
+    await page.waitForTimeout(2500);
+
+    if (await maybeSwitchIntoPage(page, log)) return true;
+
+    const alreadyPageText = page.getByText(/Switch (?:to|into) (?:your )?(?:personal )?profile to (?:view|manage)/i).first();
+    if (await alreadyPageText.isVisible({ timeout: 1500 }).catch(() => false)) {
+      log("Already acting as a Facebook Page.");
+      return false;
+    }
+
+    // Fallback: open the first managed Page card inside main and click Switch there
+    const pageLink = page.locator('[role="main"] a[href*="/pages/"], [role="main"] a[href*="facebook.com/"][role="link"]').filter({ hasNotText: /^(Create|Discover|Liked|Invites)/i }).first();
+    if (await pageLink.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await pageLink.click();
+      await page.waitForTimeout(2500);
+      return await maybeSwitchIntoPage(page, log);
+    }
+    log("No Page switch button found; continuing with active profile.");
+  } catch (err) {
+    log(`Page switch check warning (continuing): ${err.message}`);
+  }
+  return false;
 }
 
 async function setupProfilePhotoAndBio(page, cfg, profilePath, log) {
@@ -672,6 +702,7 @@ export async function runMetaUploader(overrides = {}, hooks = {}) {
     if (!cfg.skipUpload && !cfg.skipNav) {
       checkAborted(signal);
       if (!cfg.skipProfileSetup) {
+        await switchToPageOnFirstLogin(page, log);
         await setupProfilePhotoAndBio(page, cfg, profilePath, log);
       } else {
         log("Navigate & Page setup unchecked; proceeding directly to upload without visiting profile page.");
