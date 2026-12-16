@@ -23,9 +23,22 @@ function setRunning(running) {
   el("stopBtn").disabled = !running;
 }
 
+function renderProfiles(profiles, selectedPath) {
+  const sel = el("profileDir");
+  sel.innerHTML = '<option value="">+ Create New Chrome Profile</option>';
+  for (const p of profiles || []) {
+    const opt = document.createElement("option");
+    opt.value = p.path;
+    opt.textContent = p.name;
+    sel.appendChild(opt);
+  }
+  sel.value = selectedPath || "";
+}
+
 async function init() {
   const d = await window.metaUploader.getDefaults();
   el("appBadge").textContent = `App: v${d.appVersion}`;
+  renderProfiles(d.profiles, d.profileDir);
   el("videosDir").value = d.videosDir;
   el("setupProfile").checked = d.setupProfile;
   el("profilePhoto").value = d.profilePhoto;
@@ -44,7 +57,10 @@ async function init() {
       el("scriptBadge").title = st.scriptNote || "";
     }
     if (st.state === "running") setRunning(true);
-    else if (st.state) setRunning(false);
+    else if (st.state) {
+      setRunning(false);
+      window.metaUploader.listProfiles().then((list) => renderProfiles(list, el("profileDir").value));
+    }
   });
   window.metaUploader.onAppUpdate((u) => {
     el("appBadge").textContent = u.message || u.state;
@@ -90,6 +106,7 @@ el("form").addEventListener("submit", async (e) => {
   e.preventDefault();
   logBox.textContent = "";
   const config = {
+    profileDir: el("profileDir").value,
     videosDir: el("videosDir").value.trim(),
     setupProfile: el("setupProfile").checked,
     profilePhoto: el("profilePhoto").value.trim(),

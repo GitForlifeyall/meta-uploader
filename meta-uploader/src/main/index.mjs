@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
-import { launchFreshChromeAndWaitLogin } from "./chrome-launcher.mjs";
+import { launchFreshChromeAndWaitLogin, listSavedProfiles } from "./chrome-launcher.mjs";
 import { checkAndUpdateScriptBundle, getAppScriptDir } from "./script-updater.mjs";
 
 const { autoUpdater } = electronUpdater;
@@ -129,6 +129,8 @@ ipcMain.handle("get-defaults", async () => {
   return {
     appVersion: app.getVersion(),
     manifestUrl: saved.manifestUrl || DEFAULT_MANIFEST_URL,
+    profileDir: saved.profileDir || "",
+    profiles: listSavedProfiles(),
     videosDir: saved.videosDir || "",
     profilePhoto: saved.profilePhoto || "",
     bio: saved.bio || "",
@@ -140,6 +142,8 @@ ipcMain.handle("get-defaults", async () => {
     autoSave: Boolean(saved.autoSave),
   };
 });
+
+ipcMain.handle("list-profiles", () => listSavedProfiles());
 
 ipcMain.handle("pick-folder", async () => {
   const res = await dialog.showOpenDialog(mainWindow, { properties: ["openDirectory"] });
@@ -189,6 +193,7 @@ ipcMain.handle("start-run", async (_event, rawConfig) => {
     emitLog(`Using script v${scriptInfo.version} (${scriptInfo.reason})`);
 
     const { cdpUrl, profileDir } = await launchFreshChromeAndWaitLogin(chromium, {
+      profileDir: rawConfig.profileDir,
       onLog: emitLog,
       signal,
     });

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { join } from "node:path";
 
@@ -38,8 +38,21 @@ export function applyProfileBlockSettings(profileDir) {
   writeFileSync(prefsPath, JSON.stringify(prefs));
 }
 
+export function getProfilesRoot(baseRoot) {
+  return baseRoot || join(process.env.LOCALAPPDATA || process.cwd(), "MetaUploader", "profiles");
+}
+
+export function listSavedProfiles(baseRoot) {
+  const root = getProfilesRoot(baseRoot);
+  if (!existsSync(root)) return [];
+  return readdirSync(root, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => ({ name: d.name, path: join(root, d.name) }))
+    .sort((a, b) => b.name.localeCompare(a.name));
+}
+
 export function createFreshProfileDir(baseRoot) {
-  const root = baseRoot || join(process.env.LOCALAPPDATA || process.cwd(), "MetaUploader", "profiles");
+  const root = getProfilesRoot(baseRoot);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const dir = join(root, `profile_${stamp}`);
   mkdirSync(dir, { recursive: true });
@@ -88,11 +101,16 @@ export async function launchFreshChromeAndWaitLogin(chromium, opts = {}) {
   const log = typeof opts.onLog === "function" ? opts.onLog : () => {};
   const signal = opts.signal;
   const chromeExe = findChromeExecutable();
-  const profileDir = createFreshProfileDir(opts.profilesRoot);
+  const useExisting = Boolean(opts.profileDir && opts.profileDir.trim());
+  const profileDir = useExisting ? opts.profileDir.trim() : createFreshProfileDir(opts.profilesRoot);
+  if (useExisting) {
+    mkdirSync(profileDir, { recursive: true });
+    applyProfileBlockSettings(profileDir);
+  }
   const port = await getFreePort(opts.port || 9440);
   const cdpUrl = `http://127.0.0.1:${port}`;
 
-  log(`Launching fresh Chrome profile: ${profileDir}`);
+  log(`${useExisting ? "Reusing" : "Launching fresh"} Chrome profile: ${profileDir}`);
   const child = spawn(
     chromeExe,
     [

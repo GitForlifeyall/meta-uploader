@@ -17,8 +17,8 @@
     .full { grid-column: 1 / -1; }
     label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.4px; }
     .row { display: flex; gap: 6px; }
-    input, textarea { width: 100%; background: #0d1217; border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px; color: var(--text); font-size: 13px; }
-    input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+    input, textarea, select { width: 100%; background: #0d1217; border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px; color: var(--text); font-size: 13px; }
+    input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
     button { background: #26323f; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 12px; cursor: pointer; font-weight: 600; font-size: 12px; white-space: nowrap; }
     button:hover:not(:disabled) { background: #303f4f; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -48,6 +48,13 @@
 
   <form id="form" class="card">
     <div class="grid">
+      <div class="full">
+        <label>Chrome Profile</label>
+        <select id="profileDir">
+          <option value="">+ Create New Chrome Profile</option>
+        </select>
+      </div>
+
       <div class="full">
         <label>Videos Folder *</label>
         <div class="row">

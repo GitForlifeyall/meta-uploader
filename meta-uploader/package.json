@@ -1,6 +1,6 @@
 {
   "name": "meta-uploader",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Desktop Meta Reels Bulk Uploader & Page Setup Tool",
   "main": "src/main/index.mjs",
   "type": "module",

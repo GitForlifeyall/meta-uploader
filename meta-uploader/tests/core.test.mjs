@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { generateDailyTimes, normalizeScheduleConfig } from "../../scripts/fb_bulk_upload_reels.mjs";
-import { createFreshProfileDir, getFreePort } from "../src/main/chrome-launcher.mjs";
+import { createFreshProfileDir, getFreePort, listSavedProfiles } from "../src/main/chrome-launcher.mjs";
 import { checkAndUpdateScriptBundle, compareVersions, sha256Hex } from "../src/main/script-updater.mjs";
 
 test("generateDailyTimes handles 1, 2, 3, and N posts/day", () => {
@@ -75,6 +75,9 @@ test("chrome-launcher creates isolated profile dir with notifications & popups b
   try {
     const dir = createFreshProfileDir(work);
     assert.ok(existsSync(dir));
+    const list = listSavedProfiles(work);
+    assert.equal(list.length, 1);
+    assert.equal(list[0].path, dir);
     const prefs = JSON.parse(readFileSync(join(dir, "Default", "Preferences"), "utf8"));
     assert.equal(prefs.profile.default_content_setting_values.notifications, 2);
     assert.equal(prefs.profile.default_content_setting_values.popups, 2);

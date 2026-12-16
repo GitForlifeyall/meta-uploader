@@ -8,6 +8,7 @@ function subscribe(channel, callback) {
 
 contextBridge.exposeInMainWorld("metaUploader", {
   getDefaults: () => ipcRenderer.invoke("get-defaults"),
+  listProfiles: () => ipcRenderer.invoke("list-profiles"),
   pickFolder: () => ipcRenderer.invoke("pick-folder"),
   pickFile: (filters) => ipcRenderer.invoke("pick-file", filters),
   checkUpdates: (manifestUrl) => ipcRenderer.invoke("check-updates", manifestUrl),
